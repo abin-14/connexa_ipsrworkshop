@@ -1,0 +1,298 @@
+# Monitoring and Alerting Configuration
+
+## Prometheus Alerts
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: nodejs-production-alerts
+spec:
+  groups:
+  - name: nodejs.rules
+    rules:
+    # High CPU Usage Alert
+    - alert: NodejsHighCPUUsage
+      expr: rate(process_cpu_seconds_total[5m]) * 100 > 80
+      for: 5m
+      labels:
+        severity: warning
+        service: nodejs-app
+      annotations:
+        summary: "High CPU usage detected"
+        description: "Node.js application CPU usage is above 80% for more than 5 minutes"
+        runbook_url: "https://docs.example.com/runbooks/high-cpu"
+    
+    # High Memory Usage Alert
+    - alert: NodejsHighMemoryUsage
+      expr: (nodejs_memory_usage_bytes{type="heapUsed"} / nodejs_memory_usage_bytes{type="heapTotal"}) * 100 > 85
+      for: 5m
+      labels:
+        severity: warning
+        service: nodejs-app
+      annotations:
+        summary: "High memory usage detected"
+        description: "Node.js application memory usage is above 85% for more than 5 minutes"
+    
+    # High Request Latency Alert
+    - alert: NodejsHighLatency
+      expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket[5m])) > 1
+      for: 5m
+      labels:
+        severity: critical
+        service: nodejs-app
+      annotations:
+        summary: "High request latency detected"
+        description: "95th percentile request latency is above 1 second for more than 5 minutes"
+    
+    # High Error Rate Alert
+    - alert: NodejsHighErrorRate
+      expr: rate(http_requests_total{status=~"5.."}[5m]) / rate(http_requests_total[5m]) > 0.05
+      for: 5m
+      labels:
+        severity: critical
+        service: nodejs-app
+      annotations:
+        summary: "High error rate detected"
+        description: "Error rate is above 5% for more than 5 minutes"
+    
+    # Pod Crash Alert
+    - alert: NodejsPodCrash
+      expr: kube_pod_status_phase{phase="Failed"} == 1
+      for: 1m
+      labels:
+        severity: critical
+        service: nodejs-app
+      annotations:
+        summary: "Pod crashed"
+        description: "Node.js pod has crashed and is in Failed state"
+    
+    # HPA Scaling Alert
+    - alert: NodejsHPAScaling
+      expr: increase(kube_horizontalpodautoscaler_status_current_replicas[5m]) > 0
+      for: 0m
+      labels:
+        severity: info
+        service: nodejs-app
+      annotations:
+        summary: "HPA scaling event"
+        description: "Horizontal Pod Autoscaler is scaling the application"
+    
+    # Resource Quota Alert
+    - alert: NodejsResourceQuotaExceeded
+      expr: kube_resourcequota{resource="requests.cpu"} / kube_resourcequota{resource="requests.cpu"} > 0.9
+      for: 5m
+      labels:
+        severity: warning
+        service: nodejs-app
+      annotations:
+        summary: "Resource quota nearly exceeded"
+        description: "Resource quota usage is above 90%"
+
+---
+# Grafana Dashboard Configuration
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nodejs-grafana-dashboard
+  labels:
+    grafana_dashboard: "1"
+data:
+  nodejs-dashboard.json: |
+    {
+      "dashboard": {
+        "id": null,
+        "title": "Node.js Application Dashboard",
+        "tags": ["nodejs", "microservices"],
+        "style": "dark",
+        "timezone": "browser",
+        "panels": [
+          {
+            "id": 1,
+            "title": "Request Rate",
+            "type": "graph",
+            "targets": [
+              {
+                "expr": "rate(http_requests_total[5m])",
+                "legendFormat": "{{method}} {{status}}"
+              }
+            ],
+            "yAxes": [
+              {
+                "label": "Requests/sec",
+                "min": 0
+              }
+            ]
+          },
+          {
+            "id": 2,
+            "title": "Response Time",
+            "type": "graph",
+            "targets": [
+              {
+                "expr": "histogram_quantile(0.95, rate(http_request_duration_seconds_bucket[5m]))",
+                "legendFormat": "95th percentile"
+              },
+              {
+                "expr": "histogram_quantile(0.50, rate(http_request_duration_seconds_bucket[5m]))",
+                "legendFormat": "50th percentile"
+              }
+            ],
+            "yAxes": [
+              {
+                "label": "Seconds",
+                "min": 0
+              }
+            ]
+          },
+          {
+            "id": 3,
+            "title": "Memory Usage",
+            "type": "graph",
+            "targets": [
+              {
+                "expr": "nodejs_memory_usage_bytes{type=\"heapUsed\"}",
+                "legendFormat": "Heap Used"
+              },
+              {
+                "expr": "nodejs_memory_usage_bytes{type=\"heapTotal\"}",
+                "legendFormat": "Heap Total"
+              }
+            ],
+            "yAxes": [
+              {
+                "label": "Bytes",
+                "min": 0
+              }
+            ]
+          },
+          {
+            "id": 4,
+            "title": "CPU Usage",
+            "type": "graph",
+            "targets": [
+              {
+                "expr": "rate(process_cpu_seconds_total[5m]) * 100",
+                "legendFormat": "CPU %"
+              }
+            ],
+            "yAxes": [
+              {
+                "label": "Percentage",
+                "min": 0,
+                "max": 100
+              }
+            ]
+          },
+          {
+            "id": 5,
+            "title": "Active Connections",
+            "type": "graph",
+            "targets": [
+              {
+                "expr": "http_active_connections",
+                "legendFormat": "Active Connections"
+              }
+            ],
+            "yAxes": [
+              {
+                "label": "Connections",
+                "min": 0
+              }
+            ]
+          },
+          {
+            "id": 6,
+            "title": "Pod Status",
+            "type": "table",
+            "targets": [
+              {
+                "expr": "kube_pod_info",
+                "legendFormat": "{{pod}}"
+              }
+            ]
+          }
+        ],
+        "time": {
+          "from": "now-1h",
+          "to": "now"
+        },
+        "refresh": "30s"
+      }
+    }
+
+---
+# Cost Optimization Configuration
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nodejs-cost-optimization
+data:
+  cost-policy.yaml: |
+    # Cost Optimization Policy
+    apiVersion: v1
+    kind: ResourceQuota
+    metadata:
+      name: nodejs-cost-quota
+    spec:
+      hard:
+        requests.cpu: "4"
+        requests.memory: "8Gi"
+        limits.cpu: "8"
+        limits.memory: "16Gi"
+        pods: "20"
+        services: "5"
+        persistentvolumeclaims: "2"
+    
+    ---
+    # Limit Range for cost control
+    apiVersion: v1
+    kind: LimitRange
+    metadata:
+      name: nodejs-limit-range
+    spec:
+      limits:
+      - default:
+          cpu: "200m"
+          memory: "512Mi"
+        defaultRequest:
+          cpu: "50m"
+          memory: "128Mi"
+        type: Container
+      - max:
+          cpu: "500m"
+          memory: "1Gi"
+        min:
+          cpu: "50m"
+          memory: "128Mi"
+        type: Container
+
+---
+# GreenOps Configuration
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nodejs-greenops-config
+data:
+  greenops-policy.yaml: |
+    # GreenOps Policy for Sustainable Operations
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: greenops-policy
+    data:
+      # Energy-efficient scaling
+      scaling-policy: |
+        - Scale down during low traffic hours (2 AM - 6 AM)
+        - Use spot instances for non-critical workloads
+        - Implement predictive scaling based on historical data
+      
+      # Resource optimization
+      resource-policy: |
+        - Right-size containers based on actual usage
+        - Use compression and caching to reduce resource usage
+        - Implement graceful shutdowns to reduce resource waste
+      
+      # Monitoring
+      monitoring-policy: |
+        - Track carbon footprint metrics
+        - Monitor resource utilization efficiency
+        - Alert on wasteful resource usage
